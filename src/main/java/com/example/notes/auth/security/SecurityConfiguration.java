@@ -3,6 +3,7 @@ package com.example.notes.auth.security;
 import com.example.notes.auth.ratelimit.LoginRateLimitFilter;
 import com.example.notes.auth.ratelimit.LoginRateLimitProperties;
 import com.example.notes.auth.ratelimit.LoginRateLimiter;
+import com.example.notes.web.ProblemDetailResponseWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.bucket4j.TimeMeter;
 import jakarta.servlet.DispatcherType;
@@ -30,18 +31,22 @@ class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, LoginRateLimiter limiter, ObjectMapper json) throws Exception {
+        var problems = new ProblemDetailResponseWriter(json);
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .addFilterBefore(new LoginRateLimitFilter(limiter, json), BearerTokenAuthenticationFilter.class)
+                .addFilterBefore(new LoginRateLimitFilter(limiter, problems), BearerTokenAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/register").permitAll()
                         .requestMatchers(LoginRateLimitFilter.LOGIN).permitAll()
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint(new ProblemDetailAuthenticationEntryPoint(problems))
+                        .accessDeniedHandler(new ProblemDetailAccessDeniedHandler(problems)))
                 .build();
     }
 }
