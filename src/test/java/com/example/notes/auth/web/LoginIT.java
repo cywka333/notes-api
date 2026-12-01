@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -124,7 +125,7 @@ class LoginIT {
 
     @Test
     void protectedEndpointRequiresABearerToken() throws Exception {
-        mvc.perform(get("/test/principal")).andExpect(status().isUnauthorized())
+        expectUnauthorizedProblem(mvc.perform(get("/test/principal")))
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
     }
 
@@ -158,8 +159,16 @@ class LoginIT {
     }
 
     private void assertUnauthorized(String token) throws Exception {
-        mvc.perform(get("/test/principal").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isUnauthorized());
+        expectUnauthorizedProblem(mvc.perform(get("/test/principal").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer error=\"invalid_token\"")));
+    }
+
+    private static ResultActions expectUnauthorizedProblem(ResultActions result) throws Exception {
+        return result.andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("A valid bearer token is required."))
+                .andExpect(jsonPath("$.instance").value("/test/principal"));
     }
 
     private String credentials(String login, String password) throws Exception {
