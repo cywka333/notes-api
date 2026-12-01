@@ -20,6 +20,7 @@ import org.hibernate.envers.NotAudited;
 import org.hibernate.envers.RelationTargetAuditMode;
 import org.hibernate.jdbc.Expectation;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -33,6 +34,9 @@ import java.util.UUID;
         WHERE id = ? AND version = ? AND deleted = false
         """, verify = Expectation.RowCount.class)
 public class Item {
+
+    static final int TITLE_MAX_CODE_POINTS = 255;
+    static final int CONTENT_MAX_UTF8_BYTES = 65_535;
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -68,8 +72,8 @@ public class Item {
 
     public Item(User owner, String title, String content) {
         this.owner = owner;
-        this.title = title;
-        this.content = content;
+        this.title = requireValidTitle(title);
+        this.content = requireValidContent(content);
     }
 
     @PrePersist
@@ -84,11 +88,25 @@ public class Item {
     }
 
     public void changeTitle(String title) {
-        this.title = title;
+        this.title = requireValidTitle(title);
     }
 
     public void changeContent(String content) {
-        this.content = content;
+        this.content = requireValidContent(content);
+    }
+
+    private static String requireValidTitle(String title) {
+        if (title == null || title.isBlank() || title.codePointCount(0, title.length()) > TITLE_MAX_CODE_POINTS) {
+            throw new InvalidItemException("Title must contain text and fit within 255 characters.");
+        }
+        return title;
+    }
+
+    private static String requireValidContent(String content) {
+        if (content != null && content.getBytes(StandardCharsets.UTF_8).length > CONTENT_MAX_UTF8_BYTES) {
+            throw new InvalidItemException("Content exceeds the UTF-8 byte limit for a note.");
+        }
+        return content;
     }
 
     public UUID getId() {
