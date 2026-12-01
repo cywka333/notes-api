@@ -97,7 +97,8 @@ public class Item {
 
     private static String requireValidTitle(String title) {
         if (title == null || title.isBlank() || title.codePointCount(0, title.length()) > TITLE_MAX_CODE_POINTS) {
-            throw new InvalidItemException("Title must contain text and fit within 255 characters.");
+            throw new InvalidItemException(
+                    "Title must contain text and fit within %d characters.".formatted(TITLE_MAX_CODE_POINTS));
         }
         return title;
     }
