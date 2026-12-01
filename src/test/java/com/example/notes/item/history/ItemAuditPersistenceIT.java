@@ -5,6 +5,8 @@ import com.example.notes.item.persistence.ItemRepository;
 import com.example.notes.support.MySqlTestConfiguration;
 import com.example.notes.user.User;
 import com.example.notes.user.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.hibernate.envers.RevisionType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,8 @@ class ItemAuditPersistenceIT {
     private JdbcTemplate jdbc;
     @Autowired
     private ItemHistoryRepository historyRepository;
+    @PersistenceContext
+    private EntityManager entityManager;
 
     @AfterEach
     void clearAuthentication() {
@@ -59,7 +63,7 @@ class ItemAuditPersistenceIT {
         UUID id = created.getId();
         assertThat(created.getVersion()).isZero();
         assertThat(created.getCreatedAt()).isNotNull().isEqualTo(created.getUpdatedAt());
-        assertThat(items.findAllByOwnerId(owner.getId())).extracting(Item::getId).containsExactly(id);
+        assertThat(activeItemIds(owner.getId())).containsExactly(id);
 
         authenticate(editor);
         tx.executeWithoutResult(status -> {
@@ -75,7 +79,7 @@ class ItemAuditPersistenceIT {
         authenticate(owner);
         tx.executeWithoutResult(status -> items.delete(items.findById(id).orElseThrow()));
         assertThat(items.findById(id)).isEmpty();
-        assertThat(items.findAllByOwnerId(owner.getId())).isEmpty();
+        assertThat(activeItemIds(owner.getId())).isEmpty();
         assertThat(jdbc.queryForObject("""
                 SELECT version FROM items WHERE id = UUID_TO_BIN(?) AND deleted = true
                 """, Integer.class, id.toString())).isEqualTo(2);
@@ -118,11 +122,18 @@ class ItemAuditPersistenceIT {
         User owner = newUser("Owner");
         assertThatThrownBy(() -> items.save(new Item(owner, "Missing actor", null)))
                 .hasRootCauseMessage("An authenticated user is required to audit an item change.");
-        assertThat(items.findAllByOwnerId(owner.getId())).isEmpty();
+        assertThat(activeItemIds(owner.getId())).isEmpty();
     }
 
     private User newUser(String prefix) {
         return users.saveAndFlush(new User(prefix + "-" + UUID.randomUUID(), "unused-in-repository-test"));
+    }
+
+    private List<UUID> activeItemIds(UUID ownerId) {
+        return entityManager.createQuery(
+                        "select i.id from Item i where i.owner.id = :ownerId", UUID.class)
+                .setParameter("ownerId", ownerId)
+                .getResultList();
     }
 
     private static void authenticate(User user) {

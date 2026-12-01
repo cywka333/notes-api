@@ -13,6 +13,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -112,6 +114,29 @@ class ItemEndpointsIT extends ItemHttpTestSupport {
     }
 
     @Test
+    void listsNewestUpdatedFirstAndBreaksTiesById() throws Exception {
+        Account caller = account();
+        String oldest = create(caller, Map.of("title", "Oldest")).required("id").asText();
+        String newest = create(caller, Map.of("title", "Newest")).required("id").asText();
+        String tiedA = create(caller, Map.of("title", "Tied A")).required("id").asText();
+        String tiedB = create(caller, Map.of("title", "Tied B")).required("id").asText();
+        setUpdatedAt(oldest, "2026-01-01 00:00:00.000000");
+        setUpdatedAt(newest, "2026-01-03 00:00:00.000000");
+        setUpdatedAt(tiedA, "2026-01-02 00:00:00.000000");
+        setUpdatedAt(tiedB, "2026-01-02 00:00:00.000000");
+        List<String> tied = List.of(tiedA, tiedB).stream().sorted().toList();
+
+        List<String> ids = new ArrayList<>();
+        List<Instant> updatedAt = new ArrayList<>();
+        list(caller).forEach(entry -> {
+            ids.add(entry.required("id").asText());
+            updatedAt.add(Instant.parse(entry.required("updatedAt").asText()));
+        });
+        assertThat(ids).containsExactly(newest, tied.get(0), tied.get(1), oldest);
+        assertThat(updatedAt).isSortedAccordingTo(Comparator.reverseOrder());
+    }
+
+    @Test
     void bothEndpointsRequireAuthentication() throws Exception {
         mvc.perform(get("/items")).andExpect(status().isUnauthorized());
         mvc.perform(post("/items").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"A\"}"))
@@ -126,6 +151,10 @@ class ItemEndpointsIT extends ItemHttpTestSupport {
                 .getTokenValue();
         mvc.perform(get("/items").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private void setUpdatedAt(String itemId, String timestamp) {
+        jdbc.update("UPDATE items SET updated_at = ? WHERE id = UUID_TO_BIN(?)", timestamp, itemId);
     }
 
     private static void assertListEntry(JsonNode entry, JsonNode created, String expectedRole) {
