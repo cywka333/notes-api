@@ -9,9 +9,6 @@ import org.springframework.http.ProblemDetail;
 import java.io.IOException;
 import java.net.URI;
 
-/**
- * Writes a {@link ProblemDetail} directly to the servlet response, for errors produced outside Spring MVC.
- */
 public final class ProblemDetailResponseWriter {
 
     private final ObjectMapper json;

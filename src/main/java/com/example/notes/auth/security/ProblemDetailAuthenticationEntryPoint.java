@@ -12,10 +12,6 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 
 import java.io.IOException;
 
-/**
- * Keeps the status and {@code WWW-Authenticate} challenge of {@link BearerTokenAuthenticationEntryPoint}
- * and adds a ProblemDetail body.
- */
 final class ProblemDetailAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
     static final String DETAIL = "A valid bearer token is required.";

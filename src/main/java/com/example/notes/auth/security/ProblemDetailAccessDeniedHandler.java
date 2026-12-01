@@ -12,10 +12,6 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 
 import java.io.IOException;
 
-/**
- * Keeps the status and {@code WWW-Authenticate} challenge of {@link BearerTokenAccessDeniedHandler}
- * and adds a ProblemDetail body.
- */
 final class ProblemDetailAccessDeniedHandler implements AccessDeniedHandler {
 
     static final String DETAIL = "Access is denied.";
