@@ -1,5 +1,6 @@
 package com.example.notes.web;
 
+import com.example.notes.auth.service.InvalidPasswordException;
 import com.example.notes.auth.service.LoginAlreadyTakenException;
 import com.example.notes.item.permission.SelfSharingException;
 import com.example.notes.item.permission.SharingTargetNotFoundException;
@@ -27,8 +28,8 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
-    @ExceptionHandler(SelfSharingException.class)
-    ProblemDetail selfSharing(SelfSharingException exception) {
+    @ExceptionHandler({SelfSharingException.class, InvalidPasswordException.class})
+    ProblemDetail badRequest(RuntimeException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage());
     }
 
