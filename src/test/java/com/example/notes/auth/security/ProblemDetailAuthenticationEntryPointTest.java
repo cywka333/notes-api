@@ -9,33 +9,14 @@ import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ProblemDetailSecurityHandlersTest {
+class ProblemDetailAuthenticationEntryPointTest {
 
     private final ObjectMapper json = Jackson2ObjectMapperBuilder.json().build();
     private final ProblemDetailResponseWriter writer = new ProblemDetailResponseWriter(json);
-
-    @Test
-    void accessDeniedKeepsTheBearerChallengeAndWritesAProblem() throws Exception {
-        var request = new MockHttpServletRequest("GET", "/items");
-        Jwt jwt = Jwt.withTokenValue("token").header("alg", "HS256").subject("user").build();
-        request.setUserPrincipal(new JwtAuthenticationToken(jwt, List.of()));
-        var response = new MockHttpServletResponse();
-
-        new ProblemDetailAccessDeniedHandler(writer).handle(request, response, new AccessDeniedException("denied"));
-
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(response.getHeader(HttpHeaders.WWW_AUTHENTICATE)).startsWith("Bearer error=\"insufficient_scope\"");
-        assertProblem(response, 403, ProblemDetailAccessDeniedHandler.DETAIL, "/items");
-    }
 
     @Test
     void missingAuthenticationKeepsTheBearerChallengeAndWritesAProblem() throws Exception {
