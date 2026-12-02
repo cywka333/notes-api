@@ -21,8 +21,7 @@ class RegistrationController {
 
     @PostMapping(path = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
-        RegisteredUser user = registrationService.register(request.login(), request.password());
-        return new RegisterResponse(user.id(), user.login(), user.createdAt());
+    RegisteredUser register(@Valid @RequestBody RegisterRequest request) {
+        return registrationService.register(request.login(), request.password());
     }
 }
