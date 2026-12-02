@@ -1,11 +1,15 @@
 package com.example.notes.auth.ratelimit;
 
+import com.example.notes.support.LogLines;
 import com.example.notes.support.MySqlTestConfiguration;
 import com.example.notes.user.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -24,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {"app.register-rate-limit.attempts=5", "app.register-rate-limit.window-seconds=60"})
 @AutoConfigureMockMvc
 @Import(MySqlTestConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class RegisterRateLimitIT {
 
     @Autowired
@@ -33,7 +38,7 @@ class RegisterRateLimitIT {
     private UserRepository users;
 
     @Test
-    void sixthAttemptIsRejectedWithRetryAfterWhileOtherIpsAndLoginStayOpen() throws Exception {
+    void sixthAttemptIsRejectedWithRetryAfterWhileOtherIpsAndLoginStayOpen(CapturedOutput output) throws Exception {
         String firstIp = "192.0.2.20";
         String secondIp = "192.0.2.21";
         String first = uniqueLogin();
@@ -54,6 +59,9 @@ class RegisterRateLimitIT {
                 .andExpect(jsonPath("$.instance").value("/register"))
                 .andReturn().getResponse();
         assertThat(Long.parseLong(response.getHeader(HttpHeaders.RETRY_AFTER))).isBetween(1L, 60L);
+        assertThat(LogLines.singleLineContaining(output, "Rate limit exceeded for POST /register"))
+                .contains(" WARN [ip=" + firstIp + "]")
+                .endsWith("retryAfterSeconds=" + response.getHeader(HttpHeaders.RETRY_AFTER));
         assertThat(users.findByLogin(blocked)).isEmpty();
 
         postFrom(secondIp, "/register", credentials(uniqueLogin(), "register-password")).andExpect(status().isCreated());

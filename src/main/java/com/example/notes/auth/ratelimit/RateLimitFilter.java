@@ -1,10 +1,13 @@
 package com.example.notes.auth.ratelimit;
 
+import com.example.notes.logging.LogSanitizer;
 import com.example.notes.web.ProblemDetailResponseWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -14,6 +17,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 public final class RateLimitFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
 
     private final RequestMatcher limitedRequests;
     private final RateLimiter limiter;
@@ -42,6 +47,8 @@ public final class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
+        log.warn("Rate limit exceeded for {} {}, retryAfterSeconds={}",
+                request.getMethod(), LogSanitizer.sanitize(request.getRequestURI()), retryAfter);
         response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter));
         writer.write(request, response, ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, rejectionDetail));
     }
