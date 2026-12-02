@@ -104,7 +104,7 @@ class ItemEditingIT extends ItemHttpTestSupport {
     }
 
     @Test
-    void viewerStrangerAndRevokedEditorCannotEditOrDiscoverTheVersion() throws Exception {
+    void downgradedEditorAndStrangerCannotEditOrDiscoverTheVersion() throws Exception {
         Account owner = account();
         Account member = account();
         Account stranger = account();
