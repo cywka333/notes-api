@@ -13,17 +13,20 @@ public class RegistrationService {
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordPolicy passwordPolicy;
 
-    RegistrationService(UserRepository users, PasswordEncoder passwordEncoder) {
+    RegistrationService(UserRepository users, PasswordEncoder passwordEncoder, PasswordPolicy passwordPolicy) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
+        this.passwordPolicy = passwordPolicy;
     }
 
     @Transactional
-    public User register(String login, String rawPassword) {
+    public RegisteredUser register(String login, String rawPassword) {
+        passwordPolicy.requireAcceptable(rawPassword);
         User user = new User(login, passwordEncoder.encode(rawPassword));
         try {
-            return users.saveAndFlush(user);
+            return RegisteredUser.from(users.saveAndFlush(user));
         } catch (DataIntegrityViolationException exception) {
             if (exception.getCause() instanceof ConstraintViolationException violation) {
                 String constraint = violation.getConstraintName();

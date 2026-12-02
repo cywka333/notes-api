@@ -32,8 +32,16 @@ class ItemHistoryRepository {
     private static ItemHistoryEntry toEntry(Object[] row) {
         Item snapshot = (Item) row[0];
         ItemRevision revision = (ItemRevision) row[1];
-        RevisionType type = (RevisionType) row[2];
+        ItemChangeType type = toChangeType((RevisionType) row[2]);
         return new ItemHistoryEntry(revision.getId(), type, Instant.ofEpochMilli(revision.getTimestamp()),
                 revision.getChangedBy(), snapshot.getTitle(), snapshot.getContent());
+    }
+
+    private static ItemChangeType toChangeType(RevisionType type) {
+        return switch (type) {
+            case ADD -> ItemChangeType.ADD;
+            case MOD -> ItemChangeType.MOD;
+            case DEL -> ItemChangeType.DEL;
+        };
     }
 }

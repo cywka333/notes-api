@@ -7,7 +7,6 @@ import com.example.notes.user.User;
 import com.example.notes.user.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import org.hibernate.envers.RevisionType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -88,9 +87,9 @@ class ItemAuditPersistenceIT {
         assertThat(changes).extracting(ItemHistoryEntry::revision).isSorted().doesNotHaveDuplicates();
         assertThat(changes).extracting(ItemHistoryEntry::revisionType, ItemHistoryEntry::changedBy, ItemHistoryEntry::title, ItemHistoryEntry::content)
                 .containsExactly(
-                        tuple(RevisionType.ADD, owner.getLogin(), "First title", null),
-                        tuple(RevisionType.MOD, editor.getLogin(), "Edited title", "Edited content"),
-                        tuple(RevisionType.DEL, owner.getLogin(), "Edited title", "Edited content"));
+                        tuple(ItemChangeType.ADD, owner.getLogin(), "First title", null),
+                        tuple(ItemChangeType.MOD, editor.getLogin(), "Edited title", "Edited content"),
+                        tuple(ItemChangeType.DEL, owner.getLogin(), "Edited title", "Edited content"));
     }
 
     @ParameterizedTest(name = "rejects a stale write (delete = {0})")
@@ -114,7 +113,7 @@ class ItemAuditPersistenceIT {
         })).isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThat(items.findById(id).orElseThrow().getTitle()).isEqualTo("Winner");
-        assertThat(history(id)).extracting(ItemHistoryEntry::revisionType).containsExactly(RevisionType.ADD, RevisionType.MOD);
+        assertThat(history(id)).extracting(ItemHistoryEntry::revisionType).containsExactly(ItemChangeType.ADD, ItemChangeType.MOD);
     }
 
     @Test

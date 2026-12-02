@@ -8,7 +8,6 @@ import com.example.notes.item.permission.PermissionRole;
 import com.example.notes.item.persistence.ItemRepository;
 import com.example.notes.item.service.ItemNotFoundException;
 import com.example.notes.user.User;
-import org.hibernate.envers.RevisionType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -58,7 +57,7 @@ class ItemHistoryServiceTest {
     void sharedReadersReceiveTheNotesRevisions(PermissionRole role) {
         var grant = new ItemPermission(item, mock(User.class), role);
         when(permissions.findByItemIdAndUserId(itemId, readerId)).thenReturn(Optional.of(grant));
-        var entry = new ItemHistoryEntry(17, RevisionType.ADD, Instant.EPOCH, "author", "Original", null);
+        var entry = new ItemHistoryEntry(17, ItemChangeType.ADD, Instant.EPOCH, "author", "Original", null);
         when(history.findRevisions(itemId)).thenReturn(List.of(entry));
 
         assertThat(service.getHistory(itemId, readerId)).containsExactly(entry);

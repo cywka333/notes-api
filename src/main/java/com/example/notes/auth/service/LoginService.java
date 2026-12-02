@@ -8,7 +8,6 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,17 +17,20 @@ public class LoginService {
     private final UserRepository users;
     private final PasswordEncoder passwords;
     private final AccessTokenService tokens;
+    private final PasswordPolicy passwordPolicy;
     private final String dummyHash;
 
-    LoginService(UserRepository users, PasswordEncoder passwords, AccessTokenService tokens) {
+    LoginService(UserRepository users, PasswordEncoder passwords, AccessTokenService tokens,
+                 PasswordPolicy passwordPolicy) {
         this.users = users;
         this.passwords = passwords;
         this.tokens = tokens;
+        this.passwordPolicy = passwordPolicy;
         this.dummyHash = passwords.encode(UUID.randomUUID().toString());
     }
 
     public IssuedAccessToken login(String login, String password) {
-        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+        if (!passwordPolicy.fitsHashLimit(password)) {
             throw new BadCredentialsException("Invalid login or password.");
         }
         Optional<User> account = users.findByLogin(login);

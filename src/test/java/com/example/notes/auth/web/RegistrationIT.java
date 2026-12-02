@@ -98,15 +98,16 @@ class RegistrationIT {
     static Stream<Arguments> invalidRequests() {
         String invalid = "Invalid request content.";
         String unreadable = "Failed to read request";
+        String password = "Password must contain at least 8 characters and fit within 72 UTF-8 bytes.";
         return Stream.of(
                 Arguments.of(Map.of("password", "12345678"), invalid),
                 Arguments.of(Map.of("login", "valid"), invalid),
                 Arguments.of(Map.of("login", "   ", "password", "12345678"), invalid),
                 Arguments.of(Map.of("login", "😀a", "password", "12345678"), invalid),
                 Arguments.of(Map.of("login", "a".repeat(65), "password", "12345678"), invalid),
-                Arguments.of(Map.of("login", "valid", "password", "1234567"), invalid),
-                Arguments.of(Map.of("login", "valid", "password", "😀".repeat(7)), invalid),
-                Arguments.of(Map.of("login", "valid", "password", "ą".repeat(36) + "x"), invalid),
+                Arguments.of(Map.of("login", "valid", "password", "1234567"), password),
+                Arguments.of(Map.of("login", "valid", "password", "😀".repeat(7)), password),
+                Arguments.of(Map.of("login", "valid", "password", "ą".repeat(36) + "x"), password),
                 Arguments.of(Map.of("login", 1234, "password", "12345678"), unreadable),
                 Arguments.of(Map.of("login", "valid", "password", 12345678), unreadable));
     }

@@ -53,7 +53,9 @@ class ErrorResponseIT extends ItemHttpTestSupport {
     @Test
     void invalidItemRequestIsABadRequestProblem() throws Exception {
         Account caller = account();
-        expectProblem(postItem(caller, "{\"title\":\"\"}"), 400, "Invalid request content.", "/items");
+        expectProblem(postItem(caller, "{\"title\":\"\"}"), 400,
+                "Title must contain text and fit within 255 characters.", "/items");
+        expectProblem(postItem(caller, "{}"), 400, "Invalid request content.", "/items");
         expectProblem(postItem(caller, "{"), 400, "Failed to read request", "/items");
     }
 
