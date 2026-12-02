@@ -221,7 +221,7 @@ A title must contain text and fit within 255 Unicode code points. Content can be
 
 ### Error responses
 
-Every error response uses the Problem Details format from RFC 9457 with `Content-Type: application/problem+json`. The status codes are the ones listed above. The body has these fields:
+Every error response listed above uses the Problem Details format from RFC 9457 with `Content-Type: application/problem+json`. The body has these fields:
 
 | Field | Content |
 | --- | --- |
