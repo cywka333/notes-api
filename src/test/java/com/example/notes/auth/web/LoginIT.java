@@ -1,16 +1,20 @@
 package com.example.notes.auth.web;
 
+import com.example.notes.support.LogLines;
 import com.example.notes.support.MySqlTestConfiguration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -46,6 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {"app.jwt.ttl-seconds=3600", "app.login-rate-limit.attempts=100"})
 @AutoConfigureMockMvc
 @Import({MySqlTestConfiguration.class, LoginIT.ProtectedEndpoint.class})
+@ExtendWith(OutputCaptureExtension.class)
 class LoginIT {
 
     private static final String TOKEN_ISSUER = "urn:notes-api";
@@ -107,6 +112,43 @@ class LoginIT {
                     .andExpect(jsonPath("$.detail").value("Invalid login or password."))
                     .andExpect(jsonPath("$.token").doesNotExist());
         }
+    }
+
+    @Test
+    void failedLoginIsLoggedWithLoginAndClientIpButWithoutThePassword(CapturedOutput output) throws Exception {
+        String login = "logged." + UUID.randomUUID();
+        String password = "secret-" + UUID.randomUUID();
+
+        postJsonFrom("198.51.100.7", "/login", credentials(login, password)).andExpect(status().isUnauthorized());
+
+        String line = LogLines.singleLineContaining(output, "Failed login for login=" + login);
+        assertThat(line).contains(" INFO [ip=198.51.100.7]");
+        assertThat(output.getAll()).doesNotContain(password);
+    }
+
+    @Test
+    void failedLoginLogNeutralizesLineBreaksInTheLogin(CapturedOutput output) throws Exception {
+        String marker = UUID.randomUUID().toString().substring(0, 8);
+        String forgedLogin = "victim\r\n INFO [ip=10.0.0.1] forged entry " + marker;
+
+        postJsonFrom("198.51.100.8", "/login", credentials(forgedLogin, "wrong-password"))
+                .andExpect(status().isUnauthorized());
+
+        String line = LogLines.singleLineContaining(output, marker);
+        assertThat(line).contains(" INFO [ip=198.51.100.8]")
+                .contains("Failed login for login=victim?? INFO [ip=10.0.0.1] forged entry " + marker);
+    }
+
+    @Test
+    void successfulLoginDoesNotLogTheTokenOrPassword(CapturedOutput output) throws Exception {
+        String login = "quiet." + UUID.randomUUID();
+        String password = "quiet-" + UUID.randomUUID();
+        postJson("/register", credentials(login, password)).andExpect(status().isCreated());
+
+        String token = json.readTree(postJson("/login", credentials(login, password)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).required("token").asText();
+
+        assertThat(output.getAll()).doesNotContain(token).doesNotContain(password);
     }
 
     @Test
@@ -177,5 +219,12 @@ class LoginIT {
 
     private ResultActions postJson(String path, String body) throws Exception {
         return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions postJsonFrom(String ip, String path, String body) throws Exception {
+        return mvc.perform(post(path).with(request -> {
+            request.setRemoteAddr(ip);
+            return request;
+        }).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 }

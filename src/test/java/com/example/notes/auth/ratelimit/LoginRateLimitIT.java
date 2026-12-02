@@ -1,10 +1,14 @@
 package com.example.notes.auth.ratelimit;
 
+import com.example.notes.support.LogLines;
 import com.example.notes.support.MySqlTestConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -21,13 +25,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {"app.login-rate-limit.attempts=5", "app.login-rate-limit.window-seconds=60"})
 @AutoConfigureMockMvc
 @Import(MySqlTestConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class LoginRateLimitIT {
 
     @Autowired
     private MockMvc mvc;
 
     @Test
-    void sixthAttemptIsRejectedWithRetryAfterAndOtherIpsCanStillLogIn() throws Exception {
+    void sixthAttemptIsRejectedWithRetryAfterAndOtherIpsCanStillLogIn(CapturedOutput output) throws Exception {
         String firstIp = "192.0.2.10";
         String secondIp = "192.0.2.11";
         String credentials = """
@@ -51,6 +56,9 @@ class LoginRateLimitIT {
                 .andExpect(jsonPath("$.token").doesNotExist())
                 .andReturn().getResponse();
         assertThat(Long.parseLong(response.getHeader(HttpHeaders.RETRY_AFTER))).isBetween(1L, 60L);
+        assertThat(LogLines.singleLineContaining(output, "Rate limit exceeded for POST /login"))
+                .contains(" WARN [ip=" + firstIp + "]")
+                .endsWith("retryAfterSeconds=" + response.getHeader(HttpHeaders.RETRY_AFTER));
 
         postFrom(secondIp, "/login", credentials).andExpect(status().isOk());
         postFrom(firstIp, "/register", "{}").andExpect(status().isBadRequest());

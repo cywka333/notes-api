@@ -205,7 +205,7 @@ Send JSON request bodies with `Content-Type: application/json`. All `/items` rou
 
 | Method and path | Who can call it | Body and success response |
 | --- | --- | --- |
-| `POST /register` | Public | `login`, `password` → `201` with `id`, `login`, `createdAt`. Duplicate login → `409`. |
+| `POST /register` | Public, limited per IP | `login`, `password` → `201` with `id`, `login`, `createdAt`. Duplicate login → `409`. Exhausted limit → `429` with `Retry-After` in seconds. |
 | `POST /login` | Public, limited per IP | `login`, `password` → `200` with `token`, `expiresIn`. Invalid credentials → `401`. Exhausted limit → `429` with `Retry-After` in seconds. |
 | `POST /items` | Authenticated user | `title`, optional `content` → `201` with the note, owner ID, timestamps and initial version `0`. |
 | `GET /items` | Authenticated user | `200` with active notes the caller owns or can access. Each includes `myRole` (`OWNER`, `EDITOR`, `VIEWER`). |
@@ -219,13 +219,50 @@ Registration accepts logins of 3–64 Unicode code points, unique without regard
 
 A title must contain text and fit within 255 Unicode code points. Content can be null and is limited to 65,535 UTF-8 bytes. In a PATCH, omitting a field preserves its value. Sending `"content": null` clears it. A viewer can read the full history of an active shared note. Revoking a grant takes effect even for an already issued token.
 
+### Error responses
+
+Every error response listed above uses the Problem Details format from RFC 9457 with `Content-Type: application/problem+json`. The body has these fields:
+
+| Field | Content |
+| --- | --- |
+| `type` | Always `about:blank`. |
+| `title` | The HTTP reason phrase, for example `Conflict`. |
+| `status` | The HTTP status code, repeated in the body. |
+| `detail` | A human-readable explanation, for example `Edit access is required for this item.` |
+| `instance` | The request path, for example `/items/{id}`. |
+| `currentVersion` | Only on a `409` version conflict: the committed version of the note. |
+
+A stale `PATCH` returns:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "The item version has changed.",
+  "instance": "/items/5d548f50-f48d-4cb2-9b8d-495d29d0db47",
+  "currentVersion": 1
+}
+```
+
+Rule violations such as an empty title or a short password name the broken rule in `detail`. When a request body fails validation, for example because a field is missing, `detail` is `Invalid request content.` When the body cannot be read, for example because of malformed JSON or a value of the wrong type, `detail` is `Failed to read request`. A `401` for a missing, expired or otherwise invalid token also carries a `WWW-Authenticate: Bearer` challenge. A `429` carries `Retry-After` with the number of seconds to wait.
+
 ## Architecture and decisions
 
 - **HTTP and persistence.** Controllers in `auth.web` and `item.web` validate requests and call services. For example, `PATCH /items/{id}` maps the request to an `EditItemCommand`. The editing service in `item.service` checks permission and version before updating the `item.model` entity. `item.persistence` contains the note repository and list projection. Flyway versions the schema, and Hibernate validates the mappings at startup.
 - **Identity and resource access.** Passwords are hashed with BCrypt. Spring Security validates the signature, issuer, expiry and user ID of each HS256 JWT. The token identifies the caller. The `item.permission` package manages grants and checks ownership and current roles against MySQL, so a role change takes effect on the next request.
 - **Concurrent writes.** JPA `@Version` detects competing edits, including two clients that submit the same previously valid version. The API returns the committed version after a conflict. Sharing, revocation and deletion lock the same item row to serialize changes to access and deletion state.
 - **Audit and deletion.** The `item.history` package contains the Envers revision entity, its listener and the history query. `ItemRevisionListener` records the authenticated user's login. Before `ItemHistoryRepository` calls `AuditReader`, `ItemHistoryService` verifies that the note is active and the caller still has read access. A soft delete hides the live row from normal queries and records a `DEL` snapshot. The per-item version used for PATCH and the Envers revision number serve different purposes.
-- **Login rate limit.** A Bucket4j bucket per remote IP counts every `POST /login`, including successful attempts. The default allows five attempts per 60-second refill period. The sixth request in that period receives `429`. Buckets are held in memory in each application instance, so restarting the instance resets its counters.
+- **Rate limits.** `POST /login` and `POST /register` have separate limits, each with a Bucket4j bucket per remote IP. Every attempt counts, whether it succeeds or fails. By default each limit allows five attempts per 60-second refill period, and the sixth request in that period receives `429` with `Retry-After`. Exhausting one limit does not affect the other. Buckets are held in memory in each application instance, so restarting the instance resets its counters.
+- **Security event logging.** `ClientIpMdcFilter` runs before the Spring Security filter chain and puts the remote IP into the SLF4J MDC under `clientIp` for the duration of the request. It removes the value afterwards, even when the request fails, so a pooled thread never carries a previous client's address. `logging.pattern.level` adds `[ip=...]` after the level in every log line, so messages do not have to include the address themselves. A request rejected by a rate limit is logged at `WARN` with the path and `retryAfterSeconds`. A failed login is logged at `INFO` with the attempted login. A denied note operation is logged at `INFO` with the caller's user ID, the item ID and the missing access (`READ`, `EDIT` or `OWNER`). Before a login or path is logged, `LogSanitizer` replaces control, line-separator and text-direction characters with `?` and keeps at most 64 code points, so input cannot forge or split log lines. Passwords and tokens are never logged.
+
+  ```text
+  2026-12-02T11:33:07.235+01:00  WARN [ip=192.0.2.10] 46800 --- [notes-api] [nio-8080-exec-1] c.e.n.auth.ratelimit.RateLimitFilter     : Rate limit exceeded for POST /login, retryAfterSeconds=60
+  2026-12-02T11:33:40.010+01:00  INFO [ip=198.51.100.7] 46800 --- [notes-api] [nio-8080-exec-2] c.e.notes.auth.service.LoginService      : Failed login for login=owner.demo01
+  2026-12-02T11:36:00.999+01:00  INFO [ip=198.51.100.20] 46800 --- [notes-api] [nio-8080-exec-3] c.e.n.item.permission.ItemAccessPolicy   : Item access denied for userId=c658b4ef-01c5-4325-8ccb-b89a1d55670e itemId=5d548f50-f48d-4cb2-9b8d-495d29d0db47 required=OWNER
+  ```
+
+  The address is the TCP peer as seen by the application. Behind a reverse proxy it is the proxy's address, both in the logs and for the rate limits.
 
 ## Configuration and running with Maven
 
@@ -240,10 +277,14 @@ Application defaults are defined in [application.properties](src/main/resources/
 | `app.jwt.ttl-seconds` | `JWT_TTL_SECONDS` | `3600` seconds. Must be positive. |
 | `app.login-rate-limit.attempts` | `LOGIN_RATE_LIMIT_ATTEMPTS` | `5` attempts per IP per refill period. Minimum `1`. |
 | `app.login-rate-limit.window-seconds` | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `60` seconds per refill period. Minimum `1`. |
+| `app.register-rate-limit.attempts` | `REGISTER_RATE_LIMIT_ATTEMPTS` | `5` registration attempts per IP per refill period. Minimum `1`. |
+| `app.register-rate-limit.window-seconds` | `REGISTER_RATE_LIMIT_WINDOW_SECONDS` | `60` seconds per refill period. Minimum `1`. |
 
-The remaining settings in that file configure the framework. `spring.jpa.hibernate.ddl-auto=validate` leaves schema changes to Flyway. `spring.jpa.open-in-view=false` keeps lazy loading inside service transactions. Hibernate CDI extensions enable dependency injection into the revision listener, and Envers stores the last snapshot on deletion. Jackson rejects numeric enum values, so sharing requests must use named roles.
+A limit value below `1` stops the application at startup.
 
-For Compose, `API_PORT` selects the published host port (default `8080`). Compose supplies the two application secrets through read-only files. To override the token lifetime or login limits in Compose, add the corresponding environment variables under `services.api.environment` in a Compose override file.
+The remaining settings in that file configure the framework. `spring.jpa.hibernate.ddl-auto=validate` leaves schema changes to Flyway. `spring.jpa.open-in-view=false` keeps lazy loading inside service transactions. Hibernate CDI extensions enable dependency injection into the revision listener, and Envers stores the last snapshot on deletion. Jackson rejects numeric enum values, so sharing requests must use named roles. `logging.pattern.level` adds the client IP to every log line, as described under Security event logging.
+
+For Compose, `API_PORT` selects the published host port (default `8080`). Compose supplies the two application secrets through read-only files. To override the token lifetime, login limits or registration limits in Compose, add the corresponding environment variables under `services.api.environment` in a Compose override file.
 
 To run directly from your IDE, install JDK 21 and start MySQL 8.4. Create the database and application user with permission to run Flyway migrations and read/write data. In a local run configuration for `NotesApplication`, set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` and `JWT_SECRET` as described above, then run the main class. Use a password manager or secure key generator for 32 random bytes encoded in Base64. Reuse that secret across starts to keep unexpired tokens valid. From a terminal with those variables already set, the equivalent command is `./mvnw spring-boot:run` (Windows PowerShell: `.\mvnw.cmd spring-boot:run`).
 
@@ -258,4 +299,4 @@ Run the Maven wrapper from the repository root with JDK 21.
 
 The [authorization tests](src/test/java/com/example/notes/item/permission/ItemAccessPolicyTest.java) cover owner, editor, viewer and unrelated users. The [editing tests](src/test/java/com/example/notes/item/service/ItemEditingServiceTest.java) cover stale versions and concurrent write failures. The [sharing tests](src/test/java/com/example/notes/item/permission/ItemSharingServiceTest.java) cover self-sharing and replacing an existing role.
 
-Two integration tests exercise the HTTP endpoints and their backing services. [ItemHistoryIT](src/test/java/com/example/notes/item/history/ItemHistoryIT.java) creates a note, applies several edits and verifies the authors and snapshots returned by the history endpoint. [LoginRateLimitIT](src/test/java/com/example/notes/auth/ratelimit/LoginRateLimitIT.java) sends six requests from one IP, verifies `429` and `Retry-After`, and checks that another IP can still log in. GitHub Actions also starts the Compose stack and registers a user through its published HTTP port.
+Several integration tests exercise the HTTP endpoints and their backing services. [ItemHistoryIT](src/test/java/com/example/notes/item/history/ItemHistoryIT.java) creates a note, applies several edits and verifies the authors and snapshots returned by the history endpoint. [LoginRateLimitIT](src/test/java/com/example/notes/auth/ratelimit/LoginRateLimitIT.java) sends six requests from one IP, verifies `429`, `Retry-After` and the `WARN` log line with that IP, and checks that another IP can still log in. [RegisterRateLimitIT](src/test/java/com/example/notes/auth/ratelimit/RegisterRateLimitIT.java) does the same for registration and also checks that the rejected account is not created and that login from the blocked IP still works. Other integration tests raise the registration limit through [test properties](src/test/resources/config/application.properties), so they can register many users from one IP. [ErrorResponseIT](src/test/java/com/example/notes/item/web/ErrorResponseIT.java) verifies the Problem Details body for `400`, `401`, `403` and `404` responses. GitHub Actions also starts the Compose stack and registers a user through its published HTTP port.
