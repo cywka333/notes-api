@@ -23,8 +23,10 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class SecurityConfiguration {
 
-    private static final RequestMatcher LOGIN = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/login");
-    private static final RequestMatcher REGISTER = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/register");
+    private static final String LOGIN_PATH = "/login";
+    private static final String REGISTER_PATH = "/register";
+    private static final RequestMatcher LOGIN = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LOGIN_PATH);
+    private static final RequestMatcher REGISTER = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, REGISTER_PATH);
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http,
@@ -32,9 +34,9 @@ class SecurityConfiguration {
                                     @Qualifier("registerRateLimiter") RateLimiter registerRateLimiter,
                                     ObjectMapper json) throws Exception {
         var problems = new ProblemDetailResponseWriter(json);
-        var loginLimit = new RateLimitFilter(LOGIN, loginRateLimiter,
+        var loginLimit = new RateLimitFilter(HttpMethod.POST, LOGIN_PATH, loginRateLimiter,
                 "Too many login attempts. Try again later.", problems);
-        var registerLimit = new RateLimitFilter(REGISTER, registerRateLimiter,
+        var registerLimit = new RateLimitFilter(HttpMethod.POST, REGISTER_PATH, registerRateLimiter,
                 "Too many registration attempts. Try again later.", problems);
         return http
                 .csrf(AbstractHttpConfigurer::disable)

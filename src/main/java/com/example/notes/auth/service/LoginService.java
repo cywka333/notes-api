@@ -2,7 +2,6 @@ package com.example.notes.auth.service;
 
 import com.example.notes.auth.security.AccessTokenService;
 import com.example.notes.auth.security.IssuedAccessToken;
-import com.example.notes.logging.LogSanitizer;
 import com.example.notes.user.User;
 import com.example.notes.user.UserRepository;
 import org.slf4j.Logger;
@@ -36,18 +35,18 @@ public class LoginService {
 
     public IssuedAccessToken login(String login, String password) {
         if (!passwordPolicy.fitsHashLimit(password)) {
-            throw failedLogin(login);
+            throw failedLogin();
         }
         Optional<User> account = users.findByLogin(login);
         String hash = account.map(User::getPasswordHash).orElse(dummyHash);
         if (!passwords.matches(password, hash) || account.isEmpty()) {
-            throw failedLogin(login);
+            throw failedLogin();
         }
         return tokens.issue(account.orElseThrow().getId());
     }
 
-    private static BadCredentialsException failedLogin(String login) {
-        log.info("Failed login for login={}", LogSanitizer.sanitize(login));
+    private static BadCredentialsException failedLogin() {
+        log.info("Failed login");
         return new BadCredentialsException("Invalid login or password.");
     }
 }
