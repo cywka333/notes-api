@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -109,6 +110,9 @@ class ItemHistoryIT {
     }
 
     private static void assertSnapshot(JsonNode entry, String type, String author, String title, String content) {
+        List<String> fieldNames = new ArrayList<>();
+        entry.fieldNames().forEachRemaining(fieldNames::add);
+        assertThat(fieldNames).containsExactly("revision", "revisionType", "timestamp", "changedBy", "title", "content");
         assertThat(entry.required("revisionType").textValue()).isEqualTo(type);
         assertThat(entry.required("changedBy").textValue()).isEqualTo(author);
         assertThat(entry.required("title").textValue()).isEqualTo(title);
