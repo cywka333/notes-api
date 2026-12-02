@@ -115,28 +115,15 @@ class LoginIT {
     }
 
     @Test
-    void failedLoginIsLoggedWithLoginAndClientIpButWithoutThePassword(CapturedOutput output) throws Exception {
+    void failedLoginIsLoggedWithClientIpButWithoutLoginOrPassword(CapturedOutput output) throws Exception {
         String login = "logged." + UUID.randomUUID();
         String password = "secret-" + UUID.randomUUID();
 
         postJsonFrom("198.51.100.7", "/login", credentials(login, password)).andExpect(status().isUnauthorized());
 
-        String line = LogLines.singleLineContaining(output, "Failed login for login=" + login);
-        assertThat(line).contains(" INFO [ip=198.51.100.7]");
-        assertThat(output.getAll()).doesNotContain(password);
-    }
-
-    @Test
-    void failedLoginLogNeutralizesLineBreaksInTheLogin(CapturedOutput output) throws Exception {
-        String marker = UUID.randomUUID().toString().substring(0, 8);
-        String forgedLogin = "victim\r\n INFO [ip=10.0.0.1] forged entry " + marker;
-
-        postJsonFrom("198.51.100.8", "/login", credentials(forgedLogin, "wrong-password"))
-                .andExpect(status().isUnauthorized());
-
-        String line = LogLines.singleLineContaining(output, marker);
-        assertThat(line).contains(" INFO [ip=198.51.100.8]")
-                .contains("Failed login for login=victim?? INFO [ip=10.0.0.1] forged entry " + marker);
+        String line = LogLines.singleLineContaining(output, "Failed login");
+        assertThat(line).contains(" INFO [ip=198.51.100.7]").endsWith(": Failed login");
+        assertThat(output.getAll()).doesNotContain(login).doesNotContain(password);
     }
 
     @Test

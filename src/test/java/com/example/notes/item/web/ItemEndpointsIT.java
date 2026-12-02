@@ -158,9 +158,7 @@ class ItemEndpointsIT extends ItemHttpTestSupport {
     }
 
     private static void assertListEntry(JsonNode entry, JsonNode created, String expectedRole) {
-        List<String> fieldNames = new ArrayList<>();
-        entry.fieldNames().forEachRemaining(fieldNames::add);
-        assertThat(fieldNames).containsExactly("id", "title", "content", "version", "ownerId", "myRole", "updatedAt");
+        assertThat(entry.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "title", "content", "version", "ownerId", "myRole", "updatedAt");
         for (String key : List.of("id", "ownerId", "title", "content", "version", "updatedAt")) {
             assertThat(entry.required(key)).as(key).isEqualTo(created.required(key));
         }

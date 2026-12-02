@@ -2,9 +2,9 @@ name: Java CI
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, 'release/**']
   push:
-    branches: [develop, main]
+    branches: [develop, main, 'release/**']
 
 permissions:
   contents: read

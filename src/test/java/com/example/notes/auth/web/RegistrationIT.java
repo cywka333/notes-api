@@ -58,7 +58,7 @@ class RegistrationIT {
         JsonNode response = json.readTree(body);
         User saved = users.findByLogin(login).orElseThrow();
 
-        assertThat(response.size()).isEqualTo(3);
+        assertThat(response.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "login", "createdAt");
         assertThat(response.required("id").asText()).isEqualTo(saved.getId().toString());
         assertThat(response.required("login").asText()).isEqualTo(login);
         assertThat(Instant.parse(response.required("createdAt").asText())).isEqualTo(saved.getCreatedAt());
