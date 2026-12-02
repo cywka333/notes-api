@@ -119,6 +119,37 @@ class ItemEditingIT extends ItemHttpTestSupport {
     }
 
     @Test
+    void viewerWithAnEmptyTitleIsForbidden() throws Exception {
+        Account owner = account();
+        Account viewer = account();
+        String id = create(owner, Map.of("title", "Read only")).required("id").asText();
+        share(owner, id, viewer.id(), "VIEWER").andExpect(status().isCreated());
+
+        edit(viewer, id, Map.of("title", "", "version", 0))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value("Edit access is required for this item."))
+                .andExpect(jsonPath("$.currentVersion").doesNotExist());
+        assertThat(list(owner).get(0).required("title").asText()).isEqualTo("Read only");
+    }
+
+    @Test
+    void ownerWithAnEmptyTitleAndAStaleVersionGetsAConflict() throws Exception {
+        Account owner = account();
+        Account editor = account();
+        String id = create(owner, Map.of("title", "Original")).required("id").asText();
+        share(owner, id, editor.id(), "EDITOR").andExpect(status().isCreated());
+        edit(editor, id, Map.of("title", "Edited", "version", 0)).andExpect(status().isOk());
+
+        edit(owner, id, Map.of("title", "", "version", 0))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.currentVersion").value(1));
+        JsonNode note = list(owner).get(0);
+        assertThat(note.required("title").asText()).isEqualTo("Edited");
+        assertThat(note.required("version").intValue()).isOne();
+    }
+
+    @Test
     void requiresAValidTokenAndAnActiveItem() throws Exception {
         UUID missing = UUID.randomUUID();
         mvc.perform(patch(PATH, missing).contentType(MediaType.APPLICATION_JSON).content("{\"version\":0}"))

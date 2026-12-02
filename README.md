@@ -209,7 +209,7 @@ Send JSON request bodies with `Content-Type: application/json`. All `/items` rou
 | `POST /login` | Public, limited per IP | `login`, `password` → `200` with `token`, `expiresIn`. Invalid credentials → `401`. Exhausted limit → `429` with `Retry-After` in seconds. |
 | `POST /items` | Authenticated user | `title`, optional `content` → `201` with the note, owner ID, timestamps and initial version `0`. |
 | `GET /items` | Authenticated user | `200` with active notes the caller owns or can access. Each includes `myRole` (`OWNER`, `EDITOR`, `VIEWER`). |
-| `PATCH /items/{id}` | Owner or editor | Required integer `version`, optional `title` and `content` → `200` with the updated note and version. Stale version → `409` with `currentVersion`. |
+| `PATCH /items/{id}` | Owner or editor | Required integer `version`, optional `title` and `content` → `200` with the updated note and version. Stale version → `409` with `currentVersion`. A well-formed request is checked in this order: missing note `404`, access `403`, stale version `409`, then title and content rules `400`. |
 | `DELETE /items/{id}` | Owner | Soft-deletes the note → `204`. |
 | `GET /items/{id}/history` | Owner, editor or viewer | `200` with snapshots containing `revision`, `revisionType`, `timestamp`, `changedBy`, `title` and `content`. |
 | `POST /items/{id}/share` | Owner | `userId`, `role` (`VIEWER` or `EDITOR`) → `201` for a new grant, `200` for an existing grant. Sharing with yourself → `400`. |
