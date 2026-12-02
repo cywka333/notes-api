@@ -12,14 +12,14 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class LoginRateLimiterTest {
+class RateLimiterTest {
 
     private final TestClock clock = new TestClock();
     private final String ip = "192.0.2.1";
 
     @Test
     void roundsRemainingTimeUpAndReopensAtTheConfiguredBoundary() {
-        LoginRateLimiter limiter = new LoginRateLimiter(new LoginRateLimitProperties(2, 3), clock);
+        RateLimiter limiter = new RateLimiter(new RateLimitProperties(2, 3), clock);
         assertThat(limiter.retryAfterSeconds(ip)).isZero();
         assertThat(limiter.retryAfterSeconds(ip)).isZero();
         assertThat(limiter.retryAfterSeconds(ip)).isEqualTo(3);
@@ -35,7 +35,7 @@ class LoginRateLimiterTest {
 
     @Test
     void concurrentAttemptsShareOneAllowance() throws Exception {
-        LoginRateLimiter limiter = new LoginRateLimiter(new LoginRateLimitProperties(5, 60), clock);
+        RateLimiter limiter = new RateLimiter(new RateLimitProperties(5, 60), clock);
         var start = new CountDownLatch(1);
         var attempts = new ArrayList<Future<Long>>();
         try (var executor = Executors.newFixedThreadPool(8)) {

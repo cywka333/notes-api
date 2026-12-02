@@ -9,14 +9,14 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.SequencedMap;
 
-public final class LoginRateLimiter {
+public final class RateLimiter {
 
     private final SequencedMap<String, Client> clients = new LinkedHashMap<>();
     private final Bandwidth limit;
     private final long windowNanos;
     private final TimeMeter clock;
 
-    public LoginRateLimiter(LoginRateLimitProperties properties, TimeMeter clock) {
+    public RateLimiter(RateLimitProperties properties, TimeMeter clock) {
         Duration period = Duration.ofSeconds(properties.windowSeconds());
         int attempts = properties.attempts();
         this.limit = Bandwidth.builder().capacity(attempts).refillIntervally(attempts, period).build();
