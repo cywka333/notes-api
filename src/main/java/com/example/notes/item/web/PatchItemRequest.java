@@ -1,24 +1,19 @@
 package com.example.notes.item.web;
 
-import com.example.notes.item.model.ItemTextLimits;
 import com.example.notes.item.service.EditItemCommand;
 import com.example.notes.web.JsonStringDeserializer;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
-import org.hibernate.validator.constraints.CodePointLength;
 
 class PatchItemRequest {
 
     @NotNull @PositiveOrZero
     private Integer version;
 
-    @CodePointLength(max = 255)
     private String title;
     private String content;
     private boolean contentPresent;
@@ -34,9 +29,6 @@ class PatchItemRequest {
     @JsonSetter(value = "title", nulls = Nulls.FAIL)
     @JsonDeserialize(using = JsonStringDeserializer.class)
     void setTitle(String value) {
-        if (value.isBlank()) {
-            throw new IllegalArgumentException("Title must contain text.");
-        }
         title = value;
     }
 
@@ -45,12 +37,6 @@ class PatchItemRequest {
     void setContent(String value) {
         contentPresent = true;
         content = value;
-    }
-
-    @JsonIgnore
-    @AssertTrue(message = "Content exceeds the UTF-8 byte limit for a note.")
-    public boolean isContentWithinStorageLimit() {
-        return ItemTextLimits.contentFits(content);
     }
 
     EditItemCommand toCommand() {

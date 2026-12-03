@@ -1,16 +1,20 @@
 package com.example.notes.auth.web;
 
+import com.example.notes.support.LogLines;
 import com.example.notes.support.MySqlTestConfiguration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -35,6 +39,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -45,6 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {"app.jwt.ttl-seconds=3600", "app.login-rate-limit.attempts=100"})
 @AutoConfigureMockMvc
 @Import({MySqlTestConfiguration.class, LoginIT.ProtectedEndpoint.class})
+@ExtendWith(OutputCaptureExtension.class)
 class LoginIT {
 
     private static final String TOKEN_ISSUER = "urn:notes-api";
@@ -109,6 +115,30 @@ class LoginIT {
     }
 
     @Test
+    void failedLoginIsLoggedWithClientIpButWithoutLoginOrPassword(CapturedOutput output) throws Exception {
+        String login = "logged." + UUID.randomUUID();
+        String password = "secret-" + UUID.randomUUID();
+
+        postJsonFrom("198.51.100.7", "/login", credentials(login, password)).andExpect(status().isUnauthorized());
+
+        String line = LogLines.singleLineContaining(output, "Failed login");
+        assertThat(line).contains(" INFO [ip=198.51.100.7]").endsWith(": Failed login");
+        assertThat(output.getAll()).doesNotContain(login).doesNotContain(password);
+    }
+
+    @Test
+    void successfulLoginDoesNotLogTheTokenOrPassword(CapturedOutput output) throws Exception {
+        String login = "quiet." + UUID.randomUUID();
+        String password = "quiet-" + UUID.randomUUID();
+        postJson("/register", credentials(login, password)).andExpect(status().isCreated());
+
+        String token = json.readTree(postJson("/login", credentials(login, password)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).required("token").asText();
+
+        assertThat(output.getAll()).doesNotContain(token).doesNotContain(password);
+    }
+
+    @Test
     void rejectsAPasswordLongerThanTheBcryptLimit() throws Exception {
         String password = "a".repeat(72);
         postJson("/register", credentials("long.password", password)).andExpect(status().isCreated());
@@ -124,7 +154,7 @@ class LoginIT {
 
     @Test
     void protectedEndpointRequiresABearerToken() throws Exception {
-        mvc.perform(get("/test/principal")).andExpect(status().isUnauthorized())
+        expectUnauthorizedProblem(mvc.perform(get("/test/principal")))
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
     }
 
@@ -158,8 +188,16 @@ class LoginIT {
     }
 
     private void assertUnauthorized(String token) throws Exception {
-        mvc.perform(get("/test/principal").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
-                .andExpect(status().isUnauthorized());
+        expectUnauthorizedProblem(mvc.perform(get("/test/principal").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer error=\"invalid_token\"")));
+    }
+
+    private static ResultActions expectUnauthorizedProblem(ResultActions result) throws Exception {
+        return result.andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").value("A valid bearer token is required."))
+                .andExpect(jsonPath("$.instance").value("/test/principal"));
     }
 
     private String credentials(String login, String password) throws Exception {
@@ -168,5 +206,12 @@ class LoginIT {
 
     private ResultActions postJson(String path, String body) throws Exception {
         return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions postJsonFrom(String ip, String path, String body) throws Exception {
+        return mvc.perform(post(path).with(request -> {
+            request.setRemoteAddr(ip);
+            return request;
+        }).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 }

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -27,6 +28,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -56,7 +58,7 @@ class RegistrationIT {
         JsonNode response = json.readTree(body);
         User saved = users.findByLogin(login).orElseThrow();
 
-        assertThat(response.size()).isEqualTo(3);
+        assertThat(response.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "login", "createdAt");
         assertThat(response.required("id").asText()).isEqualTo(saved.getId().toString());
         assertThat(response.required("login").asText()).isEqualTo(login);
         assertThat(Instant.parse(response.required("createdAt").asText())).isEqualTo(saved.getCreatedAt());
@@ -84,26 +86,30 @@ class RegistrationIT {
 
     @ParameterizedTest
     @MethodSource("invalidRequests")
-    void rejectsInvalidInputBeforeSaving(Map<String, ?> request) throws Exception {
+    void rejectsInvalidInputBeforeSaving(Map<String, ?> request, String expectedDetail) throws Exception {
         long rowsBefore = users.count();
         String body = postRegistration(json.writeValueAsString(request)).andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(json.readTree(body).required("detail").asText()).isEqualTo("Invalid login or password format.");
+        assertThat(json.readTree(body).required("detail").asText()).isEqualTo(expectedDetail);
         assertThat(users.count()).isEqualTo(rowsBefore);
     }
 
-    static Stream<Map<String, ?>> invalidRequests() {
+    static Stream<Arguments> invalidRequests() {
+        String invalid = "Invalid request content.";
+        String unreadable = "Failed to read request";
+        String password = "Password must contain at least 8 characters and fit within 72 UTF-8 bytes.";
         return Stream.of(
-                Map.of("password", "12345678"),
-                Map.of("login", "valid"),
-                Map.of("login", "   ", "password", "12345678"),
-                Map.of("login", "😀a", "password", "12345678"),
-                Map.of("login", "a".repeat(65), "password", "12345678"),
-                Map.of("login", "valid", "password", "1234567"),
-                Map.of("login", "valid", "password", "😀".repeat(7)),
-                Map.of("login", "valid", "password", "ą".repeat(36) + "x"),
-                Map.of("login", 1234, "password", "12345678"),
-                Map.of("login", "valid", "password", 12345678));
+                Arguments.of(Map.of("password", "12345678"), invalid),
+                Arguments.of(Map.of("login", "valid"), invalid),
+                Arguments.of(Map.of("login", "   ", "password", "12345678"), invalid),
+                Arguments.of(Map.of("login", "😀a", "password", "12345678"), invalid),
+                Arguments.of(Map.of("login", "a".repeat(65), "password", "12345678"), invalid),
+                Arguments.of(Map.of("login", "valid", "password", "1234567"), password),
+                Arguments.of(Map.of("login", "valid", "password", "😀".repeat(7)), password),
+                Arguments.of(Map.of("login", "valid", "password", "ą".repeat(36) + "x"), password),
+                Arguments.of(Map.of("login", 1234, "password", "12345678"), unreadable),
+                Arguments.of(Map.of("login", "valid", "password", 12345678), unreadable));
     }
 
     @Test

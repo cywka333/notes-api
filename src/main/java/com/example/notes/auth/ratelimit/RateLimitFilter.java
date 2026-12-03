@@ -1,37 +1,46 @@
 package com.example.notes.auth.ratelimit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.notes.web.ProblemDetailResponseWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.net.URI;
 
-public final class LoginRateLimitFilter extends OncePerRequestFilter {
+public final class RateLimitFilter extends OncePerRequestFilter {
 
-    public static final RequestMatcher LOGIN = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/login");
+    private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
 
-    private final LoginRateLimiter limiter;
-    private final ObjectMapper json;
+    private final HttpMethod method;
+    private final String path;
+    private final RequestMatcher limitedRequests;
+    private final RateLimiter limiter;
+    private final String rejectionDetail;
+    private final ProblemDetailResponseWriter writer;
 
-    public LoginRateLimitFilter(LoginRateLimiter limiter, ObjectMapper json) {
+    public RateLimitFilter(HttpMethod method, String path, RateLimiter limiter, String rejectionDetail,
+                           ProblemDetailResponseWriter writer) {
+        this.method = method;
+        this.path = path;
+        this.limitedRequests = PathPatternRequestMatcher.withDefaults().matcher(method, path);
         this.limiter = limiter;
-        this.json = json;
+        this.rejectionDetail = rejectionDetail;
+        this.writer = writer;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !LOGIN.matches(request);
+        return !limitedRequests.matches(request);
     }
 
     @Override
@@ -43,12 +52,8 @@ public final class LoginRateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        log.warn("Rate limit exceeded for {} {}, retryAfterSeconds={}", method, path, retryAfter);
         response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter));
-        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
-                "Too many login attempts. Try again later.");
-        problem.setInstance(URI.create("/login"));
-        json.writeValue(response.getOutputStream(), problem);
+        writer.write(request, response, ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, rejectionDetail));
     }
 }

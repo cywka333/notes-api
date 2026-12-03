@@ -1,7 +1,7 @@
 package com.example.notes.auth.web;
 
+import com.example.notes.auth.service.RegisteredUser;
 import com.example.notes.auth.service.RegistrationService;
-import com.example.notes.user.User;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -21,8 +21,7 @@ class RegistrationController {
 
     @PostMapping(path = "/register", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
-        User user = registrationService.register(request.login(), request.password());
-        return new RegisterResponse(user.getId(), user.getLogin(), user.getCreatedAt());
+    RegisteredUser register(@Valid @RequestBody RegisterRequest request) {
+        return registrationService.register(request.login(), request.password());
     }
 }

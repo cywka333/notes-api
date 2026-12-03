@@ -119,6 +119,7 @@ class ItemSharingServiceTest {
 
         assertThatThrownBy(() -> service.revoke(itemId, ownerId, recipientId))
                 .isInstanceOf(SharingTargetNotFoundException.class);
+        verify(permissions).deleteGrant(itemId, recipientId);
     }
 
     @Test

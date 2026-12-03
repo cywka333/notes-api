@@ -1,7 +1,11 @@
 package com.example.notes.item.web;
 
+import com.example.notes.support.LogLines;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
@@ -18,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@ExtendWith(OutputCaptureExtension.class)
 class ItemSharingIT extends ItemHttpTestSupport {
 
     @Test
@@ -61,6 +66,25 @@ class ItemSharingIT extends ItemHttpTestSupport {
         share(owner, id, member.id(), "EDITOR").andExpect(status().isOk());
         share(member, id, stranger.id(), "EDITOR").andExpect(status().isForbidden());
         assertThat(list(stranger)).isEmpty();
+    }
+
+    @Test
+    void deniedAccessIsLoggedWithCallerItemAndClientIpButWithoutTheToken(CapturedOutput output) throws Exception {
+        Account owner = account();
+        Account stranger = account();
+        String id = create(owner, Map.of("title", "Guarded")).required("id").asText();
+
+        mvc.perform(post("/items/{id}/share", id).with(request -> {
+                    request.setRemoteAddr("198.51.100.20");
+                    return request;
+                }).header(HttpHeaders.AUTHORIZATION, "Bearer " + stranger.token())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("userId", stranger.id(), "role", "EDITOR"))))
+                .andExpect(status().isForbidden());
+
+        String line = LogLines.singleLineContaining(output, "Item access denied for userId=" + stranger.id());
+        assertThat(line).contains(" INFO [ip=198.51.100.20]").endsWith("itemId=" + id + " required=OWNER");
+        assertThat(output.getAll()).doesNotContain(stranger.token()).doesNotContain(owner.token());
     }
 
     @Test

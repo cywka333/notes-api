@@ -6,7 +6,6 @@ import com.example.notes.item.persistence.ItemRepository;
 import com.example.notes.item.persistence.ListedItem;
 import com.example.notes.user.User;
 import com.example.notes.user.UserRepository;
-import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +33,7 @@ public class ItemService {
     @Transactional
     public CreatedItem create(UUID callerId, String title, String content) {
         User owner = users.findById(callerId)
-                .orElseThrow(() -> new InvalidBearerTokenException("Unknown token subject."));
+                .orElseThrow(UnknownTokenSubjectException::new);
         return CreatedItem.from(items.save(new Item(owner, title, content)));
     }
 
