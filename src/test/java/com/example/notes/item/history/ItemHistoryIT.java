@@ -109,6 +109,7 @@ class ItemHistoryIT {
     }
 
     private static void assertSnapshot(JsonNode entry, String type, String author, String title, String content) {
+        assertThat(entry.fieldNames()).toIterable().containsExactlyInAnyOrder("revision", "revisionType", "timestamp", "changedBy", "title", "content");
         assertThat(entry.required("revisionType").textValue()).isEqualTo(type);
         assertThat(entry.required("changedBy").textValue()).isEqualTo(author);
         assertThat(entry.required("title").textValue()).isEqualTo(title);

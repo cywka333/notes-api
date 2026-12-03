@@ -23,8 +23,6 @@ public interface ItemRepository extends Repository<Item, UUID> {
     @Query("select i from Item i where i.id = :id")
     Optional<Item> findByIdForUpdate(@Param("id") UUID id);
 
-    List<Item> findAllByOwnerId(UUID ownerId);
-
     @Query("""
             select new com.example.notes.item.persistence.ListedItem(
                 i.id, i.title, i.content, i.version, i.owner.id,

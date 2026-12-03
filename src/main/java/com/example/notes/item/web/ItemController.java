@@ -2,7 +2,6 @@ package com.example.notes.item.web;
 
 import com.example.notes.item.history.ItemHistoryEntry;
 import com.example.notes.item.history.ItemHistoryService;
-import com.example.notes.item.persistence.ListedItem;
 import com.example.notes.item.service.CreatedItem;
 import com.example.notes.item.service.ItemEditingService;
 import com.example.notes.item.service.ItemService;
@@ -51,8 +50,8 @@ class ItemController {
     }
 
     @GetMapping
-    List<ListedItem> list(@AuthenticationPrincipal Jwt jwt) {
-        return items.list(UUID.fromString(jwt.getSubject()));
+    List<ListedItemResponse> list(@AuthenticationPrincipal Jwt jwt) {
+        return items.list(UUID.fromString(jwt.getSubject())).stream().map(ListedItemResponse::from).toList();
     }
 
     @GetMapping("/{id}/history")
